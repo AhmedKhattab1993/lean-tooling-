@@ -104,7 +104,15 @@ RUN apt-get update \
         libatk-bridge2.0-0 \
         libgdk-pixbuf-2.0-0 \
         libnss3 \
-    && ln -sf /usr/lib/x86_64-linux-gnu/libpython3.11.so.1.0 /usr/lib/x86_64-linux-gnu/libpython3.11.so \
+    && if [ -f /usr/lib/x86_64-linux-gnu/libpython3.11.so.1.0 ]; then \
+        ln -sf /usr/lib/x86_64-linux-gnu/libpython3.11.so.1.0 /usr/lib/x86_64-linux-gnu/libpython3.11.so; \
+       fi \
+    && if [ -d /usr/lib/aarch64-linux-gnu ]; then \
+        mkdir -p /usr/lib/x86_64-linux-gnu; \
+        ln -sf /usr/lib/aarch64-linux-gnu/libpython3.11.so.1.0 /usr/lib/x86_64-linux-gnu/libpython3.11.so.1.0 || true; \
+        ln -sf /usr/lib/aarch64-linux-gnu/libpython3.11.so.1 /usr/lib/x86_64-linux-gnu/libpython3.11.so.1 || true; \
+        ln -sf /usr/lib/aarch64-linux-gnu/libpython3.11.so.1.0 /usr/lib/x86_64-linux-gnu/libpython3.11.so || true; \
+       fi \
     && ldconfig \
     && rm -rf /var/lib/apt/lists/*
 
@@ -116,7 +124,7 @@ RUN mkdir -p /Lean/python-lib \
 ENV PYTHONNET_PYDLL=/usr/lib/x86_64-linux-gnu/libpython3.11.so \
     PYTHONHOME=/usr \
     PYTHONPATH=/Lean/python-lib:/usr/lib/python3/dist-packages \
-    LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-} \
+    LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-} \
     PYTHONNET_ENABLE_GIL_RELEASE=0 \
     PYTHONNET_RUNTIME=coreclr \
     PYTHONNET_CORECLR_RUNTIME_CONFIG=/Lean/Launcher/QuantConnect.Lean.Launcher.runtimeconfig.json \
