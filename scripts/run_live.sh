@@ -75,6 +75,35 @@ with open(output_path, 'w') as handle:
     json.dump(base_cfg, handle, indent=2)
 PY
 
+# Overwrite sensitive brokerage fields with any environment overrides provided by callers
+python3 - "$MERGED_CONFIG_HOST" <<'PY'
+import json
+import os
+import sys
+
+path = sys.argv[1]
+
+with open(path, 'r') as handle:
+    config = json.load(handle)
+
+overrides = {
+    "ib-user-name": os.environ.get("IB_USER_NAME"),
+    "ib-account": os.environ.get("IB_ACCOUNT"),
+    "ib-password": os.environ.get("IB_PASSWORD"),
+    "ib-trading-mode": os.environ.get("LEAN_LIVE_ACCOUNT_TYPE"),
+}
+
+changed = False
+for key, value in overrides.items():
+    if value:
+        config[key] = value
+        changed = True
+
+if changed:
+    with open(path, 'w') as handle:
+        json.dump(config, handle, indent=2)
+PY
+
 CONFIG_CONTAINER=${MERGED_CONFIG_HOST/${LEAN_DIR_ABS}/\/workspace\/lean}
 
 PROJECT_SUBDIR=$(dirname "${CONFIG_PATH}")
