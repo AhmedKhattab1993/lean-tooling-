@@ -225,11 +225,19 @@ BHELP
   done
   local resolved
   resolved=$(resolve_project_config "${project}" "${config}")
-  ( cd "${PROJECT_ROOT}" && \
-    LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
-    LEAN_PROJECT_ROOT="${PROJECT_ROOT}" \
-    LEAN_DIR_HOST="${LEAN_DIR}" \
-    "${TOOLING_ROOT}/scripts/run_backtest.sh" "${resolved}" "${pass_args[@]}" )
+  if [ ${#pass_args[@]} -gt 0 ]; then
+    ( cd "${PROJECT_ROOT}" && \
+      LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
+      LEAN_PROJECT_ROOT="${PROJECT_ROOT}" \
+      LEAN_DIR_HOST="${LEAN_DIR}" \
+      "${TOOLING_ROOT}/scripts/run_backtest.sh" "${resolved}" "${pass_args[@]}" )
+  else
+    ( cd "${PROJECT_ROOT}" && \
+      LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
+      LEAN_PROJECT_ROOT="${PROJECT_ROOT}" \
+      LEAN_DIR_HOST="${LEAN_DIR}" \
+      "${TOOLING_ROOT}/scripts/run_backtest.sh" "${resolved}" )
+  fi
 }
 
 function ensure_live_env() {
@@ -295,10 +303,17 @@ LHELP
   else
     resolved=$(resolve_project_config "${project}" "${config}")
   fi
-  ( cd "${PROJECT_ROOT}" && \
-    LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
-    LEAN_DIR_HOST="${LEAN_DIR}" \
-    "${TOOLING_ROOT}/scripts/run_live.sh" "${resolved}" "${pass_args[@]}" )
+  if [ ${#pass_args[@]} -gt 0 ]; then
+    ( cd "${PROJECT_ROOT}" && \
+      LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
+      LEAN_DIR_HOST="${LEAN_DIR}" \
+      "${TOOLING_ROOT}/scripts/run_live.sh" "${resolved}" "${pass_args[@]}" )
+  else
+    ( cd "${PROJECT_ROOT}" && \
+      LEAN_DATA_HOST="${DATA_FOLDER_HOST}" \
+      LEAN_DIR_HOST="${LEAN_DIR}" \
+      "${TOOLING_ROOT}/scripts/run_live.sh" "${resolved}" )
+  fi
 }
 
 function handle_stop() {

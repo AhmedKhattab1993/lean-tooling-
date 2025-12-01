@@ -10,51 +10,62 @@ CONFIG_PATH=$1
 shift || true
 ADDITIONAL_ARGS=("$@")
 
-# Map friendly provider aliases to fully-qualified type names used by Lean
-declare -A PROVIDER_ALIAS
-PROVIDER_ALIAS[polygon]="QuantConnect.Lean.DataSource.Polygon.PolygonDataProvider"
-
-declare -A HISTORY_PROVIDER_ALIAS
-HISTORY_PROVIDER_ALIAS[polygon]="QuantConnect.Lean.DataSource.Polygon.PolygonDataProvider"
+# Provider alias for polygon (bash 3.2 compatible - no associative arrays)
+POLYGON_PROVIDER="QuantConnect.Lean.DataSource.Polygon.PolygonDataProvider"
 
 NEEDS_POLYGON_PROVIDER=0
 
-function translate_provider_aliases() {
-  local -n arr=$1
-  local translated=()
-  local i=0
-  while [[ $i -lt ${#arr[@]} ]]; do
-    local token=${arr[$i]}
-    local effective_flag=${token}
-    case "${token}" in
-      --data-provider-historical)
-        effective_flag="--history-provider"
-        ;;&
-      --data-provider|--data-provider-historical|--data-provider-live|--data-provider-event|--history-provider)
-        translated+=("${effective_flag}")
-        if [[ $((i+1)) -lt ${#arr[@]} ]]; then
-          local value=${arr[$((i+1))]}
-          local lowered=${value,,}
-          if [[ ${effective_flag} == --history-provider ]]; then
-            translated+=("${HISTORY_PROVIDER_ALIAS[$lowered]:-${value}}")
-          else
-            translated+=("${PROVIDER_ALIAS[$lowered]:-${value}}")
-          fi
-          if [[ ${lowered} == polygon ]]; then
-            NEEDS_POLYGON_PROVIDER=1
-          fi
-          i=$((i+2))
-          continue
-        fi
-        ;;
-    esac
-    translated+=("${token}")
-    i=$((i+1))
-  done
-  arr=("${translated[@]}")
+# Translate provider aliases (bash 3.2 compatible version)
+function to_lower() {
+  echo "$1" | tr '[:upper:]' '[:lower:]'
 }
 
-translate_provider_aliases ADDITIONAL_ARGS
+function get_provider_alias() {
+  local value=$1
+  local lowered=$(to_lower "$value")
+  if [[ "${lowered}" == "polygon" ]]; then
+    echo "${POLYGON_PROVIDER}"
+    return 0
+  fi
+  echo "${value}"
+}
+
+# Translate provider aliases in ADDITIONAL_ARGS (handle empty array case for bash 3.2)
+translated_args=()
+i=0
+arg_count=${#ADDITIONAL_ARGS[@]}
+while [[ $i -lt $arg_count ]]; do
+  token="${ADDITIONAL_ARGS[$i]}"
+  effective_flag="${token}"
+  # Handle --data-provider-historical -> --history-provider rename
+  if [[ "${token}" == "--data-provider-historical" ]]; then
+    effective_flag="--history-provider"
+  fi
+  case "${token}" in
+    --data-provider|--data-provider-historical|--data-provider-live|--data-provider-event|--history-provider)
+      translated_args+=("${effective_flag}")
+      if [[ $((i+1)) -lt $arg_count ]]; then
+        value="${ADDITIONAL_ARGS[$((i+1))]}"
+        lowered=$(to_lower "$value")
+        translated_args+=("$(get_provider_alias "$value")")
+        if [[ "${lowered}" == "polygon" ]]; then
+          NEEDS_POLYGON_PROVIDER=1
+        fi
+        i=$((i+2))
+        continue
+      fi
+      ;;
+    *)
+      translated_args+=("${token}")
+      ;;
+  esac
+  i=$((i+1))
+done
+if [[ ${#translated_args[@]} -gt 0 ]]; then
+  ADDITIONAL_ARGS=("${translated_args[@]}")
+else
+  ADDITIONAL_ARGS=()
+fi
 
 # If the caller requested the polygon alias but didn't specify an explicit
 # data-provider flag, ensure the Lean config uses the Polygon provider.
@@ -81,7 +92,10 @@ fi
 
 TMP_DIR="${LEAN_DIR_ABS}/.tmp"
 mkdir -p "${TMP_DIR}"
-MERGED_CONFIG_HOST=$(mktemp "${TMP_DIR}/merged-config-XXXXXX.json")
+# Mac mktemp requires X's at the end - create temp then rename
+MERGED_CONFIG_TMP=$(mktemp "${TMP_DIR}/merged-config-XXXXXX")
+MERGED_CONFIG_HOST="${MERGED_CONFIG_TMP}.json"
+mv "${MERGED_CONFIG_TMP}" "${MERGED_CONFIG_HOST}"
 
 python3 - "$BASE_CONFIG_HOST" "$CONFIG_PATH_HOST" "$MERGED_CONFIG_HOST" <<'PY'
 import json, sys
@@ -140,13 +154,21 @@ fi
 set +e
 set -x
 if [ -n "${TIMEOUT_BIN}" ] && [ "${BACKTEST_TIMEOUT}" -gt 0 ]; then
-  ${TIMEOUT_BIN} --signal=INT "${BACKTEST_TIMEOUT}" ${COMPOSE_CMD} --profile "${PROFILE}" run --rm ${DETACH_ARGS[@]} "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  if [ ${#DETACH_ARGS[@]} -gt 0 ]; then
+    ${TIMEOUT_BIN} --signal=INT "${BACKTEST_TIMEOUT}" ${COMPOSE_CMD} --profile "${PROFILE}" run --rm "${DETACH_ARGS[@]}" "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  else
+    ${TIMEOUT_BIN} --signal=INT "${BACKTEST_TIMEOUT}" ${COMPOSE_CMD} --profile "${PROFILE}" run --rm "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  fi
   status=$?
   if [ ${status} -eq 124 ]; then
     echo "Backtest exceeded ${BACKTEST_TIMEOUT}s and was terminated." >&2
   fi
 else
-  ${COMPOSE_CMD} --profile "${PROFILE}" run --rm ${DETACH_ARGS[@]} "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  if [ ${#DETACH_ARGS[@]} -gt 0 ]; then
+    ${COMPOSE_CMD} --profile "${PROFILE}" run --rm "${DETACH_ARGS[@]}" "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  else
+    ${COMPOSE_CMD} --profile "${PROFILE}" run --rm "${SERVICE}" "${LAUNCHER_ARGS[@]}"
+  fi
   status=$?
 fi
 set +x
